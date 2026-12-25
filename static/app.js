@@ -398,6 +398,7 @@ async function generate(versions = []) {
         const data = JSON.parse(raw);
         if (kind === 'error') throw new Error(data.message);
         if (kind === 'done') completed = true;
+        if (kind === 'replace') { assistant.content = data.content || ''; assistant.reasoning = data.reasoning || ''; }
         if (kind === 'context') { assistant.context = data; showContext(data); }
         if (kind === 'usage') assistant.usage = data.usage;
         if (kind === 'delta') assistant.content += data.text;
@@ -587,14 +588,14 @@ $('#audio-input').onchange = e => { const file=e.target.files[0];if(file){stopVo
 $('#close-speech-help').onclick = () => { $('#speech-help').hidden=true; };
 window.addEventListener('beforeunload', () => { if (controller) controller.abort(); stopVoice(); save(); });
 async function loadHistory(scope) {
+  let local;
+  try { local = await anyiHistory.open(scope); } catch { local = undefined; }
   let serverChats = null;
   try {
     const response = await fetch('/api/history', {headers: {'X-Anyi-Account': scope}});
     if (response.ok) { const data = await response.json(); if (Array.isArray(data.chats)) serverChats = data.chats; }
   } catch {}
   if (Array.isArray(serverChats) && serverChats.length) return serverChats;
-  let local;
-  try { local = await anyiHistory.open(scope); } catch { local = undefined; }
   if (Array.isArray(local) && local.length) return local;
   return serverChats !== null ? serverChats : local;
 }

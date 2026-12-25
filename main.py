@@ -70,6 +70,14 @@ def model_headers():
     return {'x-api-key': os.getenv('DEEPSEEK_API_KEY', ''), 'anthropic-version': '2023-06-01'}
 
 
+def safety_check():
+    """Enable DeepSeek's server-side safety review for the public-facing app."""
+    level = os.getenv('DEEPSEEK_SAFETY_LEVEL', 'high').strip().lower()
+    if level not in {'low', 'high'}:
+        level = 'high'
+    return {'level': level}
+
+
 def upstream_error(status, service='模型'):
     return {401: 'API Key 无效，请检查服务端配置', 402: '模型账户余额不足', 429: f'{service}请求频繁，请稍后重试'}.get(status, f'{service}服务暂时不可用（{status}）')
 
@@ -88,6 +96,7 @@ async def prepare_messages(messages, client, owner):
                     response = await client.post(model_url(), headers=model_headers(), json={
                         'model': os.getenv('DEEPSEEK_VISION_MODEL', 'deepseek-flash'), 'max_tokens': 4096,
                         'thinking': {'type': 'disabled'},
+                        'safety_check': safety_check(),
                         'messages': [{'role': 'user', 'content': [image_block(attachment), {
                             'type': 'text', 'text': '请详细描述图片内容，尽可能准确转录文字、代码、数值和图表关系。无法看清的部分请说明，不要猜测。用户关注的问题：' + message.content[:2000],
                         }]}],
@@ -275,6 +284,7 @@ async def chat(body: ChatRequest, request: Request):
                         'model': os.getenv('DEEPSEEK_MODEL', 'deepseek-v4-pro'),
                         'max_tokens': OUTPUT_TOKENS, 'stream': True, 'system': system,
                         'thinking': {'type': 'enabled' if body.thinking else 'disabled'},
+                        'safety_check': safety_check(),
                         'messages': messages,
                     }) as response:
                         if response.status_code != 200:
@@ -298,6 +308,10 @@ async def chat(body: ChatRequest, request: Request):
                                     yield event('thinking', text=delta.get('thinking', ''))
                             elif kind == 'message_delta':
                                 stop_reason = data.get('delta', {}).get('stop_reason')
+                                if stop_reason == 'refusal':
+                                    yield event('replace', content='', reasoning='')
+                                    yield event('error', message='该问题触发了内容安全限制，请换一种问法。')
+                                    return
                             elif kind == 'error':
                                 yield event('error', message='模型生成失败，请稍后重试')
                                 return

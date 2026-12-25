@@ -1,6 +1,7 @@
 import io
 import json
 import os
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
@@ -14,6 +15,7 @@ from pypdf import PdfWriter
 import main
 from auth_service import protect_api
 from attachments import MAX_FILE_SIZE, MAX_TEXT
+from history_service import HistoryStore
 
 REAL_CLIENT = httpx.AsyncClient
 
@@ -82,6 +84,7 @@ class AppTests(unittest.IsolatedAsyncioTestCase):
         def handler(request):
             payload = json.loads(request.content)
             self.assertEqual(payload['thinking']['type'], 'enabled')
+            self.assertEqual(payload['safety_check']['level'], 'high')
             self.assertEqual(payload['model'], 'deepseek-v4-pro')
             self.assertTrue(str(request.url).endswith('/anthropic/v1/messages'))
             return stream_response(thinking=True, truncated=True)
@@ -90,6 +93,17 @@ class AppTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('event: thinking', response.text)
         self.assertIn('event: notice', response.text)
         self.assertIn('event: done', response.text)
+
+    async def test_safety_refusal_is_disclosed_without_done(self):
+        refusal = httpx.Response(200, text=''.join([
+            'data: ' + json.dumps({'type': 'message_delta', 'delta': {'stop_reason': 'refusal'}}) + '\n\n',
+            'data: ' + json.dumps({'type': 'message_stop'}) + '\n\n',
+        ]))
+        with self.upstream(lambda request: refusal):
+            response = await self.ask()
+        self.assertIn('event: replace', response.text)
+        self.assertIn('内容安全限制', response.text)
+        self.assertNotIn('event: done', response.text)
 
     async def test_search_sources_and_context(self):
         def handler(request):
@@ -199,6 +213,37 @@ class AppTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.client.get('/api/history')).json()['chats'], [])
         # 非法请求体
         self.assertEqual((await self.client.put('/api/history', json={'chats': 'nope'})).status_code, 422)
+
+    async def test_history_structured_roundtrip(self):
+        chat = {
+            'id': 'c2', 'title': '结构化对话', 'createdAt': 1000, 'updatedAt': 2000,
+            'messages': [
+                {'role': 'user', 'content': '分析这张图',
+                 'attachments': [{'id': 'a1', 'name': 'pic.png', 'kind': 'image', 'size': 1024, 'truncated': False}]},
+                {'role': 'assistant', 'content': '这是一张图片', 'reasoning': '识别中', 'state': 'done',
+                 'sources': [{'number': 1, 'title': '来源A', 'url': 'https://example.org/a', 'date': '2026-01-01'}],
+                 'selectedVersion': 1, 'modes': {'thinking': True, 'search': False},
+                 'versions': [
+                     {'content': '版本0', 'reasoning': 'r0', 'state': 'done', 'notice': '旧版',
+                      'sources': [{'number': 1, 'title': '来源0', 'url': 'https://example.org/0'}]},
+                     {'content': '版本1', 'reasoning': 'r1', 'state': 'done', 'sources': []},
+                 ]},
+            ],
+        }
+        self.assertEqual((await self.client.put('/api/history', json={'chats': [chat]})).status_code, 200)
+        self.assertEqual((await self.client.get('/api/history')).json()['chats'], [chat])
+
+    async def test_history_migrates_legacy_schema(self):
+        folder = Path(self.directory.name) / 'history'
+        folder.mkdir(parents=True, exist_ok=True)
+        legacy = {'id': 'legacy-1', 'title': '旧记录', 'createdAt': 1000, 'updatedAt': 2000,
+                  'messages': [{'role': 'user', 'content': '保留'}]}
+        connection = sqlite3.connect(folder / 'history.sqlite3')
+        connection.execute('CREATE TABLE chats (scope TEXT NOT NULL, chat_id TEXT NOT NULL, payload TEXT NOT NULL, updated_at REAL NOT NULL, PRIMARY KEY (scope, chat_id))')
+        connection.execute('INSERT INTO chats VALUES (?, ?, ?, ?)', ('test-user', legacy['id'], json.dumps(legacy), 2000))
+        connection.commit()
+        connection.close()
+        self.assertEqual(HistoryStore().load('test-user'), [legacy])
 
 
 if __name__ == '__main__':
