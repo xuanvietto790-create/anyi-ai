@@ -3,6 +3,9 @@ set -euo pipefail
 umask 077
 sha=${1:?}
 [[ "$sha" =~ ^[a-f0-9]{40}$ ]]
+mode=${2:-full}
+[[ "$mode" == full || "$mode" == gateway ]]
+trap 'echo "Release failed at line $LINENO" >&2' ERR
 work=$PWD
 root=/www/wwwroot/anyi
 cd "$root/runtime"
@@ -19,70 +22,53 @@ if [[ ! -f "$conf" || ! -w "$conf" ]]; then
   exit 1
 fi
 cp "$conf" "$work/before"
-python3 - "$work" <<'PY'
-import pathlib,re,sys
-d=pathlib.Path(sys.argv[1])
-s=(d/'before').read_text()
-snippet=(d/'ai.conf').read_text()
-previous=(d/'ai-v1.conf').read_text()
-if previous in s:
-    s=s.replace(previous,snippet,1)
-elif '$anyi_ai_backend' in s:
-    s, removed = re.subn(r'(?ms)^\s*location\s+(?:=\s+/ai|\^~\s+/ai/)\s*\{.*?^\s*\}\s*\n', '', s, count=1)
-    if removed != 1:
-        sys.exit('Managed AI Nginx block could not be identified. No changes made.')
-if snippet not in s:
-    name=s.find('server_name anyi-game.com')
-    if name == -1:
-        name=s.find('server_name _')
-    start=s.rfind('server {',0,name)
-    end=s.find('\nserver {',name)
-    block=s[start:end if end != -1 else len(s)] if start != -1 and name != -1 else ''
-    matches=list(re.finditer(r'(?m)^[ \t]*location\s+/\s*\{',block))
-    if len(matches)!=1:
-        sys.exit('Unexpected Nginx layout. No changes made.')
-    i=start+matches[0].start()
-    s=s[:i]+snippet+s[i:]
-(d/'after').write_text(s)
-PY
+python3 "$work/gateway.py"
 base=http://127.0.0.1:8080
-curl -fsS "$base/" > "$work/home"
-grep -q '安逸电竞' "$work/home"
 docker exec "$web" nginx -t
+docker exec "$web" cat /usr/share/nginx/html/index.html > "$work/home"
+grep -q '安逸电竞' "$work/home"
 mkdir -p "$root/ai-backups"
 cp "$work/before" "$root/ai-backups/nginx-$(date +%s).conf"
 old=0
-if docker inspect anyi-ai >/dev/null 2>&1; then
+if [[ "$mode" == full ]] && docker inspect anyi-ai >/dev/null 2>&1; then
   test "$(docker inspect -f '{{index .Config.Labels "anyi.service"}}' anyi-ai)" = ai
   docker rename anyi-ai anyi-ai-previous
   old=1
 fi
 rollback() {
-  trap - EXIT
+  trap - EXIT ERR
+  echo "Rolling back gateway" >&2
   set +e
-  docker rm -f anyi-ai
-  if ((old)); then docker rename anyi-ai-previous anyi-ai; docker start anyi-ai; fi
+  if [[ "$mode" == full ]]; then
+    docker rm -f anyi-ai
+    if ((old)); then docker rename anyi-ai-previous anyi-ai; docker start anyi-ai; fi
+  fi
   cat "$work/before" > "$conf"
   docker exec "$web" nginx -t && docker exec "$web" nginx -s reload
 }
 trap rollback EXIT
-if ((old)); then docker stop anyi-ai-previous; fi
-docker run -d --name anyi-ai --label anyi.service=ai --restart unless-stopped \
-  --network "$net" --env-file "$work/env" -e ANYI_COOKIE_PATH=/ai \
-  -e ANYI_AUTH_BASE_URL=https://anyi-game.com -e ANYI_AUTH_ALLOW_MOCK=false \
-  -v anyi-ai-data:/var/lib/anyi-ai "anyi-ai:$sha"
-for i in {1..30}; do
-  if docker exec anyi-ai python -c 'import urllib.request,json; assert json.load(urllib.request.urlopen("http://127.0.0.1:8000/api/health",timeout=3))["configured"]' 2>/dev/null; then break; fi
-  if ((i==30)); then exit 1; fi
-  sleep 2
-done
+if [[ "$mode" == full ]]; then
+  if ((old)); then docker stop anyi-ai-previous; fi
+  docker run -d --name anyi-ai --label anyi.service=ai --restart unless-stopped \
+    --network "$net" --env-file "$work/env" -e ANYI_COOKIE_PATH=/ai \
+    -e ANYI_AUTH_BASE_URL=https://anyi-game.com -e ANYI_AUTH_ALLOW_MOCK=false \
+    -v anyi-ai-data:/var/lib/anyi-ai "anyi-ai:$sha"
+  for i in {1..30}; do
+    if docker exec anyi-ai python -c 'import urllib.request,json; assert json.load(urllib.request.urlopen("http://127.0.0.1:8000/api/health",timeout=3))["configured"]' 2>/dev/null; then break; fi
+    if ((i==30)); then exit 1; fi
+    sleep 2
+  done
+else
+  echo "Keeping the running AI container for a gateway update"
+fi
 cat "$work/after" > "$conf"
 docker exec "$web" nginx -t
 docker exec "$web" nginx -s reload
 sleep 2
+bash "$work/check-routes.sh" "$base" "$work/home"
 curl -fsS --retry 4 --max-time 10 "$base/ai/api/health" | python3 -c 'import json,sys; r=json.load(sys.stdin); assert r["configured"] and r["name"]=="安逸智能AI"'
 curl -fsS "$base/ai/" | grep '安逸智能AI' >/dev/null
-curl -fsS "$base/game/" -o /dev/null
+curl -fsS --max-time 10 "$base/admin/" | grep '安逸管理后台' >/dev/null
 curl -fsS "$base/api/health" | grep '"ok":true' >/dev/null
 trap - EXIT
 if ((old)); then docker rm anyi-ai-previous; fi
