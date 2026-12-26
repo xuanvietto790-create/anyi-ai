@@ -28,11 +28,13 @@ previous=(d/'ai-v1.conf').read_text()
 if previous in s:
     s=s.replace(previous,snippet,1)
 elif '$anyi_ai_backend' in s:
-    s, removed = re.subn(r'(?ms)^    location = /ai.*?^    }\s*\n', '', s, count=1)
+    s, removed = re.subn(r'(?ms)^\s*location\s+(?:=\s+/ai|\^~\s+/ai/)\s*\{.*?^\s*\}\s*\n', '', s, count=1)
     if removed != 1:
         sys.exit('Managed AI Nginx block could not be identified. No changes made.')
 if snippet not in s:
     name=s.find('server_name anyi-game.com')
+    if name == -1:
+        name=s.find('server_name _')
     start=s.rfind('server {',0,name)
     end=s.find('\nserver {',name)
     block=s[start:end if end != -1 else len(s)] if start != -1 and name != -1 else ''
