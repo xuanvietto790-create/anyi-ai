@@ -36,7 +36,9 @@ if snippet not in s:
 (d/'after').write_text(s)
 PY
 base=http://127.0.0.1:8080
-curl -fsS "$base/" > "$work/home"
+curl -fsS -D "$work/root-headers" -o /dev/null "$base/"
+grep -qi '^location: /ai/' "$work/root-headers"
+curl -fsS "$base/game/" > "$work/home"
 grep -q '安逸电竞' "$work/home"
 docker exec "$web" nginx -t
 mkdir -p "$root/ai-backups"
@@ -72,7 +74,7 @@ docker exec "$web" nginx -s reload
 sleep 2
 curl -fsS --retry 4 --max-time 10 "$base/ai/api/health" | python3 -c 'import json,sys; r=json.load(sys.stdin); assert r["configured"] and r["name"]=="安逸智能AI"'
 curl -fsS "$base/ai/" | grep '安逸智能AI' >/dev/null
-curl -fsS "$base/" | cmp - "$work/home"
+curl -fsS "$base/game/" | cmp - "$work/home"
 curl -fsS "$base/api/health" | grep '"ok":true' >/dev/null
 trap - EXIT
 if ((old)); then docker rm anyi-ai-previous; fi
