@@ -25,7 +25,9 @@ jobs:
           bash -n deploy/release.sh
           docker build -t anyi-ai:$GITHUB_SHA .
           docker run -d --name smoke -p 127.0.0.1:8000:8000 anyi-ai:$GITHUB_SHA
-          curl -fsS --retry 15 --retry-connrefused --retry-delay 2 http://127.0.0.1:8000/api/health | python3 -c 'import json,sys; assert json.load(sys.stdin)["name"]=="安逸智能AI"'
+          trap 'docker logs smoke' ERR
+          curl -fsS --retry 20 --retry-all-errors --retry-delay 2 --max-time 5 -o /tmp/health.json http://127.0.0.1:8000/api/health
+          python3 < /tmp/health.json -c 'import json,sys; assert json.load(sys.stdin)["name"]=="安逸智能AI"'
           docker exec smoke python -c 'import cv2, onnxruntime, vosk'
           docker stop smoke
       - name: Deploy to ECS
