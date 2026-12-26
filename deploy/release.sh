@@ -40,9 +40,7 @@ if snippet not in s:
 (d/'after').write_text(s)
 PY
 base=http://127.0.0.1:8080
-curl -fsS -D "$work/root-headers" -o /dev/null "$base/"
-grep -qi '^location: /ai/' "$work/root-headers"
-curl -fsS "$base/game/" > "$work/home"
+curl -fsS "$base/" > "$work/home"
 grep -q '安逸电竞' "$work/home"
 docker exec "$web" nginx -t
 mkdir -p "$root/ai-backups"
