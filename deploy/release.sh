@@ -27,6 +27,10 @@ snippet=(d/'ai.conf').read_text()
 previous=(d/'ai-v1.conf').read_text()
 if previous in s:
     s=s.replace(previous,snippet,1)
+elif '$anyi_ai_backend' in s:
+    s, removed = re.subn(r'(?ms)^    location = /ai.*?^    }\s*\n', '', s, count=1)
+    if removed != 1:
+        sys.exit('Managed AI Nginx block could not be identified. No changes made.')
 if snippet not in s:
     matches=list(re.finditer(r'(?m)^[ \t]*location\s+/\s*\{',s))
     if len(matches)!=1 or re.search(r'location[^\n]*\s/ai(?:/|\s)',s):
