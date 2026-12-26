@@ -24,6 +24,10 @@ import pathlib,re,sys
 d=pathlib.Path(sys.argv[1])
 s=(d/'before').read_text()
 snippet=(d/'ai.conf').read_text()
+root_proxy = re.search(r'(?ms)^\s*location\s+/\s*\{[^{}]*?\bproxy_pass\s+(http://[^;]+);', s)
+if not root_proxy:
+    sys.exit('Existing H5 upstream could not be identified. No changes made.')
+snippet = snippet.replace('http://web:80', root_proxy.group(1))
 previous=(d/'ai-v1.conf').read_text()
 if previous in s:
     s=s.replace(previous,snippet,1)
