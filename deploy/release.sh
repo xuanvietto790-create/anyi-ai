@@ -32,10 +32,14 @@ elif '$anyi_ai_backend' in s:
     if removed != 1:
         sys.exit('Managed AI Nginx block could not be identified. No changes made.')
 if snippet not in s:
-    matches=list(re.finditer(r'(?m)^[ \t]*location\s+/\s*\{',s))
-    if len(matches)!=1 or re.search(r'location[^\n]*\s/ai(?:/|\s)',s):
+    name=s.find('server_name anyi-game.com')
+    start=s.rfind('server {',0,name)
+    end=s.find('\nserver {',name)
+    block=s[start:end if end != -1 else len(s)] if start != -1 and name != -1 else ''
+    matches=list(re.finditer(r'(?m)^[ \t]*location\s+/\s*\{',block))
+    if len(matches)!=1:
         sys.exit('Unexpected Nginx layout. No changes made.')
-    i=matches[0].start()
+    i=start+matches[0].start()
     s=s[:i]+snippet+s[i:]
 (d/'after').write_text(s)
 PY
