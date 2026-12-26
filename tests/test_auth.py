@@ -88,6 +88,7 @@ class AuthTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn(b'secret-access', raw)
         self.assertNotIn(b'secret-refresh', raw)
         self.assertEqual((await self.client.get('/api/auth/me')).status_code, 200)
+        self.assertFalse(any(request.url.path.endswith('/me') for request in self.calls))
 
     async def test_register_and_sms_login(self):
         result = await self.client.post('/api/auth/register', json={'phone': '13800000001', 'password': 'valid-password', 'code': '123456'})
@@ -102,6 +103,7 @@ class AuthTests(unittest.IsolatedAsyncioTestCase):
         store = auth.SessionStore(); value = store.get(token); value['access_expires'] = 0; store.put(token, value)
         self.assertEqual((await self.client.get('/api/auth/me')).status_code, 200)
         self.assertTrue(any(request.url.path.endswith('/refresh') for request in self.calls))
+        self.assertFalse(any(request.url.path.endswith('/me') for request in self.calls))
         self.assertEqual(store.get(token)['refresh'], 'rotated-secret-refresh-1')
         self.assertEqual((await self.client.post('/api/auth/logout')).status_code, 200)
         self.assertIsNone(store.get(token))

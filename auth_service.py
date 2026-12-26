@@ -265,15 +265,10 @@ async def register(body: RegisterBody, request: Request, response: Response):
 @router.get('/me')
 async def me(request: Request):
     value = await load_session(request)
-    try:
-        user, _ = await upstream('me', method='GET', session=value)
-    except HTTPException as error:
-        if error.status_code == 401:
-            await asyncio.to_thread(SessionStore().delete, request.cookies[COOKIE])
-        raise
-    value['user'] = user
-    await asyncio.to_thread(SessionStore().put, request.cookies[COOKIE], value)
-    return {'user': public_user(user)}
+    # The encrypted local session is already the source of truth for protected
+    # requests. Avoid a remote account lookup on every page refresh. An expired
+    # access token is refreshed by load_session before reaching this point.
+    return {'user': public_user(value['user'])}
 
 
 @router.post('/logout', dependencies=[Depends(check_origin)])
