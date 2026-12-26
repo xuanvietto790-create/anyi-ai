@@ -86,6 +86,8 @@ jobs:
           tar -czf - -C deploy "${files[@]}" | "${remote[@]}" "set -eu; umask 077; dir=\$(mktemp -d); cd \"\$dir\"; trap 'rm -rf \"\$dir\"' EXIT; tar xzf -; bash release.sh $GITHUB_SHA $MODE"
           curl -fsS --max-time 20 https://anyi-game.com/ai/api/health | python3 -c 'import json,sys; r=json.load(sys.stdin); assert r["configured"] and r["name"]=="安逸智能AI"'
           curl -fsS https://anyi-game.com/ai/ | grep '安逸智能AI' >/dev/null
-          test "$(curl -fsS -o /dev/null -w '%{http_code} %{redirect_url}' https://anyi-game.com/)" = '302 https://anyi-game.com/ai/'
+          target=$(curl -fsS --max-time 20 -o /dev/null -w '%{http_code} %{redirect_url}' https://anyi-game.com/api/site-home/redirect)
+          [[ "$target" == '302 https://anyi-game.com/ai/' || "$target" == '302 https://anyi-game.com/game/' ]]
+          test "$(curl -fsS --max-time 20 -o /dev/null -w '%{http_code} %{redirect_url}' https://anyi-game.com/)" = "$target"
           test "$(curl -fsS --max-time 20 -o "$d/game" -w '%{http_code}' https://anyi-game.com/game/)" = 200
           grep -q '<title>安逸电竞</title>' "$d/game"

@@ -10,7 +10,13 @@ check_redirect() {
   echo "$1 -> $result"
   [[ "$result" == "$2" ]]
 }
-check_redirect / '302 https://anyi-game.com/ai/'
+target=${3:-}
+if [[ -z "$target" ]]; then
+  target=$("${public[@]}" -o /dev/null -w '%{http_code} %{redirect_url}' "$base/api/site-home/redirect")
+fi
+[[ "$target" == '302 https://anyi-game.com/ai/' || "$target" == '302 https://anyi-game.com/game/' ]]
+check_redirect / "$target"
+check_redirect '/?src=check' "$target?src=check"
 check_redirect /game '308 https://anyi-game.com/game/'
 check_redirect /ai '308 https://anyi-game.com/ai/'
 check_redirect '/?invite=TEST1234' '302 https://anyi-game.com/game/?invite=TEST1234'
