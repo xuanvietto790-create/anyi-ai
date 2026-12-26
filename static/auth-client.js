@@ -6,7 +6,7 @@ window.anyiAuth = (() => {
   try { cooldowns = JSON.parse(sessionStorage.getItem('anyi-ai-sms-cooldowns') || '{}'); } catch {}
   async function request(path, options = {}) {
     let response;
-    try { response = await fetch('/api/auth/' + path, {...options, credentials: 'same-origin', headers: {'Content-Type': 'application/json', ...options.headers}}); }
+    try { response = await fetch('api/auth/' + path, {...options, credentials: 'same-origin', headers: {'Content-Type': 'application/json', ...options.headers}}); }
     catch (error) { if (error.name === 'AbortError') throw error; throw new Error('账号服务连接失败，请稍后重试'); }
     let result;
     try { result=await response.json(); } catch { throw new Error('账号服务返回异常，请稍后重试'); }

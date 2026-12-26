@@ -63,7 +63,7 @@ function flushServerHistory() {
   if (!currentAccount || !historyReady) return;
   const scope = currentAccount.scope;
   const body = JSON.stringify({chats});
-  fetch('/api/history', {method:'PUT', headers:{'Content-Type':'application/json','X-Anyi-Account':scope}, body}).catch(() => {});
+  fetch('api/history', {method:'PUT', headers:{'Content-Type':'application/json','X-Anyi-Account':scope}, body}).catch(() => {});
 }
 function syncServer() {
   if (!currentAccount || !historyReady) return;
@@ -173,14 +173,14 @@ async function copyText(text, success = '已复制') {
   catch { showError('复制失败，请手动选择文字复制。'); }
 }
 function previewImage(attachment) {
-  $('#preview-image').src = `/api/attachments/${encodeURIComponent(attachment.id)}/preview`;
+  $('#preview-image').src = `api/attachments/${encodeURIComponent(attachment.id)}/preview`;
   $('#preview-image').alt = attachment.name; $('#image-dialog').showModal();
 }
 function attachmentChip(attachment, removable = false) {
   const chip = node('div', 'attachment-chip' + (attachment.state === 'error' ? ' failed' : ''));
   if (attachment.kind === 'image' && attachment.id) {
     const preview = button('预览图片：' + attachment.name, null, () => previewImage(attachment), 'attachment-thumb');
-    const image = node('img'); image.src = `/api/attachments/${encodeURIComponent(attachment.id)}/preview`; image.alt = ''; image.onerror = () => { image.hidden = true; }; preview.append(image); chip.append(preview);
+    const image = node('img'); image.src = `api/attachments/${encodeURIComponent(attachment.id)}/preview`; image.alt = ''; image.onerror = () => { image.hidden = true; }; preview.append(image); chip.append(preview);
   } else chip.append(icon('file'));
   const info = node('div', 'attachment-info'); info.append(node('strong', '', attachment.name));
   const status = attachment.state === 'uploading' ? attachment.progress === 100 ? `${attachment.parseStage || '准备解析'} · ${attachment.parsePercent || 0}%` : `上传中 ${attachment.progress || 0}%` : attachment.state === 'error' ? attachment.error : attachment.truncated ? `已截取前 ${(attachment.text_limit||40000).toLocaleString()} 字符` : `${Math.max(1, Math.round(attachment.size / 1024))} KB · ${attachment.kind === 'image' ? '图片' : attachment.ocr_pages ? '文档 · OCR 已识别' : '文档'}`;
@@ -203,14 +203,14 @@ async function uploadFiles(files) {
     if (file.size > 10 * 1024 * 1024 || !file.size) { showError(`“${file.name}”为空或超过 10 MB，请调整后重试。`); continue; }
     if (!SUPPORTED_EXTENSIONS.has((file.name.split('.').pop() || '').toLowerCase())) { showError(`“${file.name}”格式不支持，可上传图片、PDF、DOCX、TXT、Markdown、CSV 或常见代码文件。`); continue; }
     const item = {name: file.name, size: file.size, state: 'uploading', progress: 0}; pending.push(item); renderAttachments();
-    const xhr = new XMLHttpRequest(); item.xhr = xhr; const taskId = uuid(); xhr.open('POST', '/api/attachments?task_id=' + taskId);
+    const xhr = new XMLHttpRequest(); item.xhr = xhr; const taskId = uuid(); xhr.open('POST', 'api/attachments?task_id=' + taskId);
     let polling = false;
     const pollTimer = setInterval(async () => {
       if (polling || item.state !== 'uploading') return;
       if (!pending.includes(item)) { clearInterval(pollTimer); return; }
       polling = true;
       try {
-        const response = await apiFetch('/api/attachments/progress/' + taskId);
+        const response = await apiFetch('api/attachments/progress/' + taskId);
         if (response.ok && pending.includes(item) && item.state === 'uploading') {
           const data = await response.json(); item.progress = 100; item.parsePercent = data.percent; item.parseStage = data.stage; renderAttachments();
         }
@@ -252,7 +252,7 @@ function messageView(message, index) {
   }
   const label = node('div', 'assistant-label');
   const brandLogo = node('img', 'logo brand-image');
-  brandLogo.src = '/static/brand/anyi-ai-logo-v1.png'; brandLogo.alt = '';
+  brandLogo.src = 'static/brand/anyi-ai-logo-v1.png'; brandLogo.alt = '';
   label.append(brandLogo, node('span', '', '安逸智能AI')); article.append(label);
   const reasoning = node('details', 'reasoning'); reasoning.hidden = !message.reasoning;
   const summary = node('summary', '', message.state === 'streaming' ? '正在深度思考' : '思考过程');
@@ -320,7 +320,7 @@ function scheduleContext() {
   clearTimeout(contextTimer); if (!historyReady || controller) return;
   contextTimer = setTimeout(async () => {
     contextRequest?.abort(); contextRequest=new AbortController();
-    try { const r=await apiFetch('/api/context',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(contextPayload()),signal:contextRequest.signal}); if(r.ok)showContext(await r.json()); }
+    try { const r=await apiFetch('api/context',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(contextPayload()),signal:contextRequest.signal}); if(r.ok)showContext(await r.json()); }
     catch {} // Context counting must not interrupt writing or a running answer.
   },650);
 }
@@ -386,7 +386,7 @@ async function generate(versions = []) {
   render(); liveView = messageView(assistant, chat.messages.length-1); $('#messages').lastElementChild.replaceWith(liveView.article); setBusy(true); save(); scrollDown();
   let completed = false, reader;
   try {
-    const response = await apiFetch('/api/chat', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({messages:payload, thinking:!!modes.thinking, search:!!modes.search}), signal:controller.signal});
+    const response = await apiFetch('api/chat', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({messages:payload, thinking:!!modes.thinking, search:!!modes.search}), signal:controller.signal});
     if (!response.ok) { const data = await response.json(); const detail = typeof data.detail === 'string' ? data.detail : data.detail?.[0]?.msg; throw new Error(detail || `请求失败（${response.status}）`); }
     reader = response.body.getReader(); const decoder = new TextDecoder(); let buffer = '';
     while (true) {
@@ -438,7 +438,7 @@ function exportChat() {
 }
 let recorder = null, recordingStream = null, recordingTimer = null, recordingLimit = null;
 let recordingSession = 0, voicePending = false, voiceRequest = null, micStarting = false;
-const speechConfigPromise = fetch('/api/speech/config').then(r=>r.ok?r.json():speechConfig).then(data=>(speechConfig=data)).catch(()=>speechConfig);
+const speechConfigPromise = fetch('api/speech/config').then(r=>r.ok?r.json():speechConfig).then(data=>(speechConfig=data)).catch(()=>speechConfig);
 function microphoneState() {
   $('#mic').classList.toggle('recording', listening);
   $('#mic').setAttribute('aria-label',listening?'结束录音并识别':'开始语音输入');
@@ -491,7 +491,7 @@ async function speakChunk() {
   }
   try {
     session.request=new AbortController();$('#voice-state').textContent=`正在生成本地语音 ${session.index+1}/${session.chunks.length}…`;
-    const response=await apiFetch('/api/speech/synthesize',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:session.chunks[session.index],rate:1}),signal:session.request.signal});
+    const response=await apiFetch('api/speech/synthesize',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:session.chunks[session.index],rate:1}),signal:session.request.signal});
     if(!response.ok){const result=await response.json();throw new Error(result.detail||'语音生成失败');}
     const blob=await response.blob();if(activeSpeech!==session)return;
     if(session.url)URL.revokeObjectURL(session.url);
@@ -539,7 +539,7 @@ async function transcribeAudio(blob,name='recording.webm') {
   $('#voice-panel').hidden=false;$('#voice-state').textContent='正在本机识别普通话…';$('#voice-pause').hidden=true;$('#voice-rate').disabled=true;$('#voice-end').textContent='取消';microphoneState();
   try {
     const body=new FormData();body.append('file',blob,name);
-    const response=await apiFetch('/api/speech/transcribe',{method:'POST',body,signal:voiceRequest.signal});const result=await response.json();
+    const response=await apiFetch('api/speech/transcribe',{method:'POST',body,signal:voiceRequest.signal});const result=await response.json();
     if(!response.ok)throw new Error(result.detail||'录音识别失败');if(session!==recordingSession)return;
     input.value=(input.value+(input.value?' ':'')+result.text).slice(0,16000);notify('语音已转为文字，请检查后发送');$('#speech-help').hidden=true;
   }catch(error){if(error.name!=='AbortError')showError(error.message||'识别连接失败，请重试。');}
@@ -592,7 +592,7 @@ async function loadHistory(scope) {
   try { local = await anyiHistory.open(scope); } catch { local = undefined; }
   let serverChats = null;
   try {
-    const response = await fetch('/api/history', {headers: {'X-Anyi-Account': scope}});
+    const response = await fetch('api/history', {headers: {'X-Anyi-Account': scope}});
     if (response.ok) { const data = await response.json(); if (Array.isArray(data.chats)) serverChats = data.chats; }
   } catch {}
   if (Array.isArray(serverChats) && serverChats.length) return serverChats;
@@ -641,7 +641,7 @@ $('#import-legacy').onclick=async()=>{
   if(!currentAccount||controller)return;const button=$('#import-legacy');button.disabled=true;
   try {
     const ids=[...new Set(legacyChats.flatMap(c=>c.messages.flatMap(m=>(m.attachments||[]).map(a=>a.id))))];
-    const response=await apiFetch('/api/attachments/import',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({attachments:ids})});
+    const response=await apiFetch('api/attachments/import',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({attachments:ids})});
     const result=await response.json();if(!response.ok)throw new Error(result.detail||'导入失败');
     const imported=structuredClone(legacyChats).map(c=>({...c,importedLegacyId:c.id,updatedAt:Date.now()}));
     chats.push(...imported);if(!current&&imported.length)current=imported[0];

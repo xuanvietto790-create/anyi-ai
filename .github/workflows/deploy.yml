@@ -1,0 +1,62 @@
+name: Anyi AI
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: anyi-ai-production
+  cancel-in-progress: false
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build and smoke test
+        run: |
+          set -euo pipefail
+          node --check static/app.js
+          node --check static/auth-client.js
+          bash -n deploy/release.sh
+          docker build -t anyi-ai:$GITHUB_SHA .
+          docker run -d --name smoke -p 127.0.0.1:8000:8000 anyi-ai:$GITHUB_SHA
+          curl -fsS --retry 15 --retry-connrefused --retry-delay 2 http://127.0.0.1:8000/api/health | python3 -c 'import json,sys; assert json.load(sys.stdin)["name"]=="安逸智能AI"'
+          docker exec smoke python -c 'import cv2, onnxruntime, vosk'
+          docker stop smoke
+      - name: Deploy to ECS
+        env:
+          HOST: ${{ secrets.ECS_HOST }}
+          LOGIN: ${{ secrets.ECS_USER }}
+          PORT: ${{ secrets.ECS_PORT || '22' }}
+          KEY: ${{ secrets.ECS_SSH_PRIVATE_KEY }}
+          KNOWN: ${{ secrets.ECS_SSH_KNOWN_HOSTS }}
+          API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+        run: |
+          set -euo pipefail
+          for name in HOST LOGIN KEY KNOWN API_KEY; do
+            if [[ -z "${!name}" ]]; then
+              echo "::warning::Missing $name. Image verified only."
+              [[ "$GITHUB_EVENT_NAME" == push ]] && exit 0
+              exit 1
+            fi
+          done
+          [[ "$HOST" =~ ^[a-zA-Z0-9.-]+$ && "$LOGIN" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_-]*$ && "$PORT" =~ ^[0-9]+$ ]]
+          [[ "$API_KEY" != *$'\n'* && "$API_KEY" != *$'\r'* ]]
+          umask 077
+          d=$(mktemp -d)
+          trap 'rm -rf "$d"' EXIT
+          printf '%s\n' "$KEY" > "$d/key"
+          printf '%s\n' "$KNOWN" > "$d/hosts"
+          printf 'DEEPSEEK_API_KEY=%s\n' "$API_KEY" > "$d/env"
+          unset KEY KNOWN API_KEY
+          remote=(ssh -i "$d/key" -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$d/hosts" -o ConnectTimeout=15 -p "$PORT" "$LOGIN@$HOST")
+          docker save anyi-ai:$GITHUB_SHA | gzip -1 | "${remote[@]}" 'docker load'
+          tar -czf - -C deploy release.sh ai.conf -C "$d" env | "${remote[@]}" "set -eu; umask 077; dir=\$(mktemp -d); cd \"\$dir\"; trap 'rm -rf \"\$dir\"' EXIT; tar xzf -; bash release.sh $GITHUB_SHA"
+          curl -fsS --max-time 20 https://anyi-game.com/ai/api/health | python3 -c 'import json,sys; r=json.load(sys.stdin); assert r["configured"] and r["name"]=="安逸智能AI"'
+          curl -fsS https://anyi-game.com/ai/ | grep '安逸智能AI' >/dev/null
+          curl -fsS https://anyi-game.com/ | grep '安逸电竞' >/dev/null

@@ -161,6 +161,10 @@ async def load_session(request):
     return value
 
 
+def cookie_path():
+    return os.getenv('ANYI_COOKIE_PATH', '/api').strip() or '/api'
+
+
 async def protect_api(request: Request):
     path = request.url.path
     protected = path in {'/api/chat', '/api/context', '/api/history', '/api/speech/transcribe', '/api/speech/synthesize'} or path.startswith('/api/attachments')
@@ -183,7 +187,7 @@ async def authenticated(result, refresh, response, request):
              'expires': time.time() + SESSION_DAYS * 86400}
     await asyncio.to_thread(SessionStore().put, token, value)
     response.set_cookie(COOKIE, token, httponly=True, samesite='lax', secure=request.url.scheme == 'https',
-                        max_age=SESSION_DAYS * 86400, path='/api')
+                        max_age=SESSION_DAYS * 86400, path=cookie_path())
     return {'user': user}
 
 
@@ -287,5 +291,5 @@ async def logout(request: Request, response: Response):
         except HTTPException:
             pass  # Always invalidate this site's session, even if upstream is down.
     await asyncio.to_thread(store.delete, token)
-    response.delete_cookie(COOKIE, path='/api')
+    response.delete_cookie(COOKIE, path=cookie_path())
     return {'success': True}
