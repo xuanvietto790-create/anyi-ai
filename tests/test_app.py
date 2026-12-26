@@ -58,6 +58,16 @@ class AppTests(unittest.IsolatedAsyncioTestCase):
     async def ask(self, **options):
         return await self.client.post('/api/chat', json={'messages': [{'role': 'user', 'content': '测试问题'}], **options})
 
+    async def test_login_bootstrap(self):
+        page = await self.client.get('/')
+        self.assertIn('"hasSession": false', page.text)
+        self.assertIn('no-store', page.headers['cache-control'])
+        self.assertIn('<style>', page.text)
+        self.assertNotIn('anyi-ai-logo-v1.png', page.text)
+        page = await self.client.get('/', headers={'cookie': 'anyi_ai_session=fake-secret-value'})
+        self.assertIn('"hasSession": true', page.text)
+        self.assertNotIn('fake-secret-value', page.text)
+
     async def test_health_and_static(self):
         self.assertEqual((await self.client.get('/')).status_code, 200)
         self.assertIn('thinking', (await self.client.get('/api/health')).json()['features'])

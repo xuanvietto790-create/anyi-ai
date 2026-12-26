@@ -24,6 +24,9 @@ import pathlib,re,sys
 d=pathlib.Path(sys.argv[1])
 s=(d/'before').read_text()
 snippet=(d/'ai.conf').read_text()
+previous=(d/'ai-v1.conf').read_text()
+if previous in s:
+    s=s.replace(previous,snippet,1)
 if snippet not in s:
     matches=list(re.finditer(r'(?m)^[ \t]*location\s+/\s*\{',s))
     if len(matches)!=1 or re.search(r'location[^\n]*\s/ai(?:/|\s)',s):

@@ -11,7 +11,7 @@ from urllib.parse import urlparse
 import httpx
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, Response, StreamingResponse
+from fastapi.responses import HTMLResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, model_validator
 
@@ -21,7 +21,7 @@ TEMP_DIR = Path(os.getenv('ANYI_TEMP_DIR', 'E:/Codex/tmp/anyi-ai'))
 TEMP_DIR.mkdir(parents=True, exist_ok=True)
 tempfile.tempdir = str(TEMP_DIR)
 from attachments import attachment_bytes, claim_legacy, image_block, read_attachment, store_upload, storage_dir
-from auth_service import protect_api, router as auth_router
+from auth_service import COOKIE, config as auth_config, protect_api, router as auth_router
 from history_service import router as history_router
 from context_window import CONTEXT_WINDOW, MAX_RAW_CHARS, OUTPUT_TOKENS, budget
 from speech_service import ASR_LIMIT, capabilities, speech_slots, synthesize, transcribe
@@ -136,9 +136,24 @@ async def search_web(client, query):
     return sources, '\n\n'.join(excerpts)
 
 
+def build_index():
+    static = ROOT / 'static'
+    html = (static / 'index.html').read_text(encoding='utf-8')
+    css = (static / 'style.css').read_text(encoding='utf-8')
+    auth = (static / 'auth-client.js').read_text(encoding='utf-8')
+    return html.replace('<!--INLINE_STYLE-->', f'<style>{css}</style>').replace(
+        '<!--INLINE_AUTH-->', f'<script>{auth}</script>')
+
+
+INDEX_TEMPLATE = build_index()
+
+
 @app.get('/')
-async def index():
-    return FileResponse(ROOT / 'static' / 'index.html', headers={'Cache-Control': 'no-cache'})
+async def index(request: Request):
+    # Only booleans are embedded. A cookie still requires server-side validation.
+    boot = {**await auth_config(), 'hasSession': bool(request.cookies.get(COOKIE))}
+    html = INDEX_TEMPLATE.replace('/*AUTH_BOOT*/null', json.dumps(boot))
+    return HTMLResponse(html, headers={'Cache-Control': 'private, no-store'})
 
 
 @app.get('/api/health')

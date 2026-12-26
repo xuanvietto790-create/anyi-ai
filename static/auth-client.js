@@ -159,9 +159,10 @@ window.anyiAuth = (() => {
   document.addEventListener('visibilitychange',()=>{if(!document.hidden&&user)recheck();});
   const ready = (async () => {
     try {
-      const config=await request('config');configured=config.configured;
+      const config=(/*AUTH_BOOT*/null) || await request('config');configured=config.configured;
       get('auth-dev-note').hidden=!config.mockDevelopment;
       if (!configured) { showLogin(); error('正式账号接口待配置，请稍后刷新。'); return null; }
+      if (config.hasSession === false) { showLogin(); return null; }
       try { const data=await request('me'); enter(data.user); return data.user; }
       catch(e){showLogin(e.status===401?'':e.message);return null;}
     } catch(e){showLogin();error(e.message);return null;}

@@ -58,7 +58,7 @@ jobs:
           unset KEY KNOWN API_KEY
           remote=(ssh -i "$d/key" -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$d/hosts" -o ConnectTimeout=15 -p "$PORT" "$LOGIN@$HOST")
           docker save anyi-ai:$GITHUB_SHA | gzip -1 | "${remote[@]}" 'docker load'
-          tar -czf - -C deploy release.sh ai.conf -C "$d" env | "${remote[@]}" "set -eu; umask 077; dir=\$(mktemp -d); cd \"\$dir\"; trap 'rm -rf \"\$dir\"' EXIT; tar xzf -; bash release.sh $GITHUB_SHA"
+          tar -czf - -C deploy release.sh ai.conf ai-v1.conf -C "$d" env | "${remote[@]}" "set -eu; umask 077; dir=\$(mktemp -d); cd \"\$dir\"; trap 'rm -rf \"\$dir\"' EXIT; tar xzf -; bash release.sh $GITHUB_SHA"
           curl -fsS --max-time 20 https://anyi-game.com/ai/api/health | python3 -c 'import json,sys; r=json.load(sys.stdin); assert r["configured"] and r["name"]=="安逸智能AI"'
           curl -fsS https://anyi-game.com/ai/ | grep '安逸智能AI' >/dev/null
           curl -fsS https://anyi-game.com/ | grep '安逸电竞' >/dev/null

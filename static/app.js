@@ -252,7 +252,7 @@ function messageView(message, index) {
   }
   const label = node('div', 'assistant-label');
   const brandLogo = node('img', 'logo brand-image');
-  brandLogo.src = 'static/brand/anyi-ai-logo-v1.png'; brandLogo.alt = '';
+  brandLogo.src = 'static/brand/favicon-v1.png'; brandLogo.alt = '';
   label.append(brandLogo, node('span', '', '安逸智能AI')); article.append(label);
   const reasoning = node('details', 'reasoning'); reasoning.hidden = !message.reasoning;
   const summary = node('summary', '', message.state === 'streaming' ? '正在深度思考' : '思考过程');
@@ -649,7 +649,7 @@ $('#import-legacy').onclick=async()=>{
   }catch(error){showError(error.message||'导入失败，请稍后重试');}
   finally{button.disabled=false;}
 };
-anyiAuth.ready.then(account=>changeAccount(account));
+anyiAuth.ready.then(()=>changeAccount(anyiAuth.user));
 const sidebarMedia = window.matchMedia('(max-width: 760px)');
 function syncSidebar() {
   document.body.classList.remove('sidebar-open'); $('#backdrop').hidden = true;
